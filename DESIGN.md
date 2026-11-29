@@ -144,7 +144,7 @@ stateDiagram-v2
 - **Authorization**: the TPP redirects the PSU to the ASPSP
   authorization endpoint with the intent id (PAR request object
   binds it - FAPI requires the hybrid flow with
-  `response_type=code id_token`); Auth runs its consent RFW host
+  `response_type=code id_token`); Auth runs its consent SDUI host
   ceremony (core's `/v1/auth/consent/*` screens with UK scope
   wording); on completion the grant event seeds core's ledger
   (`sentin8:auth:grant:created`, unchanged mechanism) and the
