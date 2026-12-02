@@ -1,7 +1,6 @@
 # OpenFin8:UK - README
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/OpenFin8/openfin8-uk/blob/main/LICENSE)
-[![Built with Rust](https://img.shields.io/badge/Built%20with%20Rust-orange.svg)](https://www.rust-lang.org/)
 [![Docs](https://img.shields.io/badge/docs/read-3aa757.svg)](https://bank8.dev/docs/services/open-uk)
 [![Website](https://img.shields.io/badge/website-bank8.dev-1a73e8.svg)](https://bank8.dev)
 
@@ -14,7 +13,7 @@ confirmation of funds over
 
 ## Summary
 
-OpenFin8:UK is a Rust service that plays the **ASPSP** role for
+OpenFin8:UK is a service that plays the **ASPSP** role for
 the UK market: it stages consent resources (account-access,
 domestic-payment, VRP, funds-confirmation consents) for TPPs over
 the OBL Read/Write API, runs the PSU authorization ceremony through
