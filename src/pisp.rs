@@ -350,13 +350,8 @@ pub async fn stage_domestic_vrp_consent(
         .get("x-ob-iss")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("org-x/software-y");
-    let verdict = ceremony::verify_fixture_signature(
-        sig,
-        ob_iss,
-        ob_iat_from(&headers),
-        &canonical,
-        true,
-    );
+    let verdict =
+        ceremony::verify_fixture_signature(sig, ob_iss, ob_iat_from(&headers), &canonical, true);
     jws_gate(verdict)?;
     let req: DomesticVrpConsentRequest = serde_json::from_value(data).map_err(|e| {
         (
@@ -493,13 +488,8 @@ pub async fn create_domestic_payment(
         .get("x-ob-iss")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("org-x/software-y");
-    let verdict = ceremony::verify_fixture_signature(
-        sig,
-        ob_iss,
-        ob_iat_from(&headers),
-        &canonical,
-        true,
-    );
+    let verdict =
+        ceremony::verify_fixture_signature(sig, ob_iss, ob_iat_from(&headers), &canonical, true);
     jws_gate(verdict)?;
     let req: DomesticPaymentRequest = serde_json::from_value(data).map_err(|e| {
         (
@@ -528,7 +518,7 @@ pub async fn create_domestic_payment(
         ));
     };
     // The intent-bound chokepoint (only Authorised consents execute).
-    consent::require_authorised_consent(&state, &headers, consent_id, None)
+    let (env_id, _) = consent::require_authorised_consent(&state, &headers, consent_id, None)
         .await
         .map_err(|(status, msg)| {
             (
@@ -571,21 +561,23 @@ pub async fn create_domestic_payment(
             Json(serde_json::json!({"error": "payments proxy transport absent (workload certificate not provisioned)"})),
         ))?
         .clone();
-    let resp = http
-        .post(format!("{}/v1/payments", state.payments_url))
-        .json(&serde_json::json!({
-            "consent_id": consent_id,
-            "idempotency_key": idem,
-            "payment": req.initiation,
-        }))
-        .send()
-        .await
-        .map_err(|e| {
-            (
-                StatusCode::BAD_GATEWAY,
-                Json(serde_json::json!({"error": format!("payments proxy: {e}")})),
-            )
-        })?;
+    let resp = consent::with_tenant(
+        http.post(format!("{}/v1/payments", state.payments_url))
+            .json(&serde_json::json!({
+                "consent_id": consent_id,
+                "idempotency_key": idem,
+                "payment": req.initiation,
+            })),
+        env_id,
+    )
+    .send()
+    .await
+    .map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"error": format!("payments proxy: {e}")})),
+        )
+    })?;
     let status = resp.status();
     let fwd: JsonValue = resp.json().await.map_err(|e| {
         (
@@ -716,11 +708,7 @@ async fn load_vrp_controls(
     // Same-transaction discipline: the tenant context is transaction-local
     // (set_config(..., true)) - begin() + context + query on one tx, else
     // FORCE RLS hides the rows (the read_consent precedent).
-    let mut conn = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut conn = state.pool.begin().await.map_err(|e| e.to_string())?;
     consent::set_tenant_context(&mut conn, state.env_id()).await;
     let row = sqlx::query(
         "SELECT max_single_amount, period_unit FROM openfin8_uk.vrp_control_parameters \

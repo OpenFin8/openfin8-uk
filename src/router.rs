@@ -17,8 +17,8 @@
 //! `openfin8-uk-payments`, CERTFREE-8V) minted best-effort; a missing
 //! transport degrades loudly at the handler gate (503), never silently.
 
-use axum::Json;
 use axum::routing::{get, post};
+use axum::Json;
 use openfin8_core::dtos::ServiceHealth;
 use openfin8_core::profile::Profile;
 

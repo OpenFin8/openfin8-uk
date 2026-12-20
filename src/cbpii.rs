@@ -188,7 +188,7 @@ pub async fn confirm_funds(
     Json(req): Json<FundsConfirmationRequest>,
 ) -> Result<Json<JsonValue>, ObError> {
     // The intent-bound chokepoint (only Authorised consents confirm).
-    consent::require_authorised_consent(&state, &headers, req.consent_id, None)
+    let (env_id, _) = consent::require_authorised_consent(&state, &headers, req.consent_id, None)
         .await
         .map_err(|(status, msg)| {
             (
@@ -213,19 +213,21 @@ pub async fn confirm_funds(
         .and_then(|a| a.get("Identification"))
         .and_then(|v| v.as_str())
         .unwrap_or("unknown");
-    let resp = http
-        .get(format!(
+    let resp = consent::with_tenant(
+        http.get(format!(
             "{}/v1/accounts/{account}/balances",
             state.ledger_url
-        ))
-        .send()
-        .await
-        .map_err(|e| {
-            (
-                StatusCode::BAD_GATEWAY,
-                Json(serde_json::json!({"error": format!("ledger proxy: {e}")})),
-            )
-        })?;
+        )),
+        env_id,
+    )
+    .send()
+    .await
+    .map_err(|e| {
+        (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({"error": format!("ledger proxy: {e}")})),
+        )
+    })?;
     let body: JsonValue = resp.json().await.map_err(|e| {
         (
             StatusCode::BAD_GATEWAY,

@@ -358,6 +358,23 @@ pub fn stamp_env_id(env_id: Uuid) {
     ENV_ID.with(|c| c.set(env_id));
 }
 
+/// The header a service caller uses to name the tenant it is acting for.
+///
+/// The platform tenancy contract: `x-sentin8-env-id` is replaced by the TLS
+/// context middleware from the Host mapping (the platform-plane host maps to
+/// the SYSTEM env), so a caller on a tenant's behalf must name the tenant
+/// explicitly on this header - the same one func, storage, cron and the CLI
+/// lane read.
+pub(crate) const TARGET_ENV_HEADER: &str = "x-sentin8-target-env-id";
+
+/// Pin the tenant onto an outbound ledger/payments request.
+pub(crate) fn with_tenant(
+    builder: reqwest::RequestBuilder,
+    env_id: Uuid,
+) -> reqwest::RequestBuilder {
+    builder.header(TARGET_ENV_HEADER, env_id.to_string())
+}
+
 /// The request-scoped env id (the gate stamped it; a nil stamp matches
 /// nothing under RLS - the policies enforce env scoping regardless).
 pub fn uuid_env() -> Uuid {
@@ -702,8 +719,9 @@ pub async fn require_authorised_consent(
     headers: &axum::http::HeaderMap,
     consent_id: Uuid,
     required_permission: Option<&str>,
-) -> Result<Vec<String>, (StatusCode, String)> {
+) -> Result<(Uuid, Vec<String>), (StatusCode, String)> {
     let a = authorize(state, headers, "consents:read").await?;
+    let env_id = a.env_id();
     // Same-transaction discipline (read_consent precedent): the tenant
     // context is transaction-local - a bare autocommit connection loses
     // it and FORCE RLS answers with zero rows.
@@ -747,7 +765,7 @@ pub async fn require_authorised_consent(
             ));
         }
     }
-    Ok(permissions)
+    Ok((env_id, permissions))
 }
 
 /// The staged-intent expiry sweep (OBL - un-authorized intents

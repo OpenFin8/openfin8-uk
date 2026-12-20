@@ -85,7 +85,7 @@ fn consent_error(state: &AppState, e: (StatusCode, String)) -> ObError {
 /// The Ledger proxy lane (the certificate-presenting transport, workload
 /// `openfin8-uk-ledger`; OBVERT - public API only). Absent transport →
 /// 503 loudly, never an unauthenticated call.
-async fn proxy_ledger(state: &AppState, path: &str) -> Result<JsonValue, ObError> {
+async fn proxy_ledger(state: &AppState, env_id: Uuid, path: &str) -> Result<JsonValue, ObError> {
     let http = state
         .ledger_http()
         .ok_or((
@@ -93,8 +93,7 @@ async fn proxy_ledger(state: &AppState, path: &str) -> Result<JsonValue, ObError
             Json(serde_json::json!({"error": "ledger proxy transport absent (workload certificate not provisioned)"})),
         ))?
         .clone();
-    let resp = http
-        .get(format!("{}{}", state.ledger_url, path))
+    let resp = consent::with_tenant(http.get(format!("{}{}", state.ledger_url, path)), env_id)
         .send()
         .await
         .map_err(|e| {
@@ -121,14 +120,15 @@ async fn aisp_read(
     sub_path: Option<String>,
 ) -> Result<JsonValue, ObError> {
     let permission = required_permission(resource).unwrap_or("ReadAccountsBasic");
-    consent::require_authorised_consent(state, headers, consent_id, Some(permission))
-        .await
-        .map_err(|e| consent_error(state, e))?;
+    let (env_id, _) =
+        consent::require_authorised_consent(state, headers, consent_id, Some(permission))
+            .await
+            .map_err(|e| consent_error(state, e))?;
     let path = match &sub_path {
         Some(p) => format!("/v1/accounts/{p}"),
         None => "/v1/accounts".to_string(),
     };
-    let doc = proxy_ledger(state, &path).await?;
+    let doc = proxy_ledger(state, env_id, &path).await?;
     // The envelope: the absolute self-link + the conditional-field
     // exclusion (the codec rules).
     let data = envelope::exclude_conditionals(&doc);
@@ -231,9 +231,14 @@ pub async fn download_statement(
     headers: axum::http::HeaderMap,
     Path((consent_id, account_id, statement_id)): Path<(Uuid, String, String)>,
 ) -> Result<StatusCode, ObError> {
-    consent::require_authorised_consent(&state, &headers, consent_id, Some("ReadStatementsBasic"))
-        .await
-        .map_err(|e| consent_error(&state, e))?;
+    let _ = consent::require_authorised_consent(
+        &state,
+        &headers,
+        consent_id,
+        Some("ReadStatementsBasic"),
+    )
+    .await
+    .map_err(|e| consent_error(&state, e))?;
     let _ = account_id;
     let _ = statement_id;
     // The Storage signed-URL mint rides the ledger lane's link API (the
